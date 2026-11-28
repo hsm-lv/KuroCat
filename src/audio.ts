@@ -34,6 +34,7 @@ class CatAudio {
   private pickupBuffer: Promise<AudioBuffer> | null = null;
   private pickupSource: AudioBufferSourceNode | null = null;
   private pickupRequest = 0;
+  private impactOutput: GainNode | null = null;
   private keyDownIndex = 0;
   private keyUpIndex = 0;
   private spaceIndex = 0;
@@ -41,6 +42,7 @@ class CatAudio {
   public setEnabled(enabled: boolean): void {
     this.enabled = enabled;
     if (!enabled) {
+      this.disconnectImpacts();
       this.stopPickupMeow();
       this.setPurrIntensity(0);
     }
@@ -131,6 +133,7 @@ class CatAudio {
   private teardownGraph(): void {
     const ctx = this.ctx;
     this.stopPurrSource();
+    this.disconnectImpacts();
     this.stopPickupMeow();
     if (this.purrFilter) {
       try {
@@ -790,8 +793,8 @@ class CatAudio {
     this.pickupSource = null;
   }
 
-  public async playPickupMeow(): Promise<void> {
-    if (!this.enabled) return;
+  public async playPickupMeow(skinId: string | undefined): Promise<void> {
+    if (!this.enabled || skinId !== 'jiluo') return;
     const ctx = this.ensureAudioContext();
     if (!ctx) return;
     this.stopPickupMeow();
@@ -802,7 +805,7 @@ class CatAudio {
           if (!response.ok) throw new Error('Pickup sound unavailable');
           return response.arrayBuffer();
         })
-        .then(bytes => ctx.decodeAudioData(bytes))
+        .then(bytes => CatAudio.decodeAudioBuffer(ctx, bytes))
         .catch(error => {
           this.pickupBuffer = null;
           throw error;
@@ -823,6 +826,11 @@ class CatAudio {
     }
   }
 
+  private disconnectImpacts(): void {
+    this.impactOutput?.disconnect();
+    this.impactOutput = null;
+  }
+
   public playImpact(surface: keyof typeof IMPACT_SOUNDS, delay = 0): void {
     const ctx = this.getReadyContext();
     if (!ctx) return;
@@ -839,7 +847,11 @@ class CatAudio {
       g.gain.linearRampToValueAtTime(sound.gain, t0 + sound.attack);
       g.gain.exponentialRampToValueAtTime(0.0001, t0 + sound.decay);
       osc.connect(g);
-      g.connect(ctx.destination);
+      if (!this.impactOutput) {
+        this.impactOutput = ctx.createGain();
+        this.impactOutput.connect(ctx.destination);
+      }
+      g.connect(this.impactOutput);
       osc.start(t0);
       osc.stop(t0 + sound.decay + 0.015);
       osc.onended = () => {

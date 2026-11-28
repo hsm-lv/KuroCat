@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { CatSkinConfig, CatSpot } from './catSkins';
+import { DEFAULT_MASKED_BICOLOR_COLOR, type CatSkinConfig, type CatSpot } from './catSkins';
 
 const MAX_CUSTOM_SPOTS = 16;
 
@@ -361,7 +361,7 @@ export function resolveFurPalette3D(skin: CatSkinConfig, style: RenderStyle3D): 
         fur: furHex,
         light: parseRgbOrHexColor(skin.bellyBibColor, '#faf8f2').hex,
         dark: parseRgbOrHexColor(skin.stripeColor || skin.furSecondaryColor || furHex, '#664422').hex,
-        patchA: parseRgbOrHexColor(skin.maskColor, '#ea9445').hex,
+        patchA: parseRgbOrHexColor(skin.maskColor, pat === 'masked-bicolor' ? DEFAULT_MASKED_BICOLOR_COLOR : '#ea9445').hex,
         patchB: parseRgbOrHexColor(skin.calicoPatchColor, '#2e2927').hex,
         point: parseRgbOrHexColor(skin.maskColor || skin.earOuterColor, '#5a4436').hex,
         earOuter:

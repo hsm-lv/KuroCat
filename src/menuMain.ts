@@ -844,7 +844,7 @@ async function bootstrap(): Promise<void> {
     if (qBreed) settings.catBreed = qBreed;
     const qTab = params.get('tab');
     if (qTab === 'appearance' || qTab === 'interact' || qTab === 'system') activeTab = qTab;
-    // Populate all 7 built-in cats for realistic layout verification outside Tauri
+    // Populate all built-in cats for realistic layout verification outside Tauri
     catList = [
       ...DEFAULT_BUILTIN_CATS.slice(0, 2),
       { ...DEFAULT_BUILTIN_CATS[0], id: 'orange-tabby', name: '大橘猫', emoji: '🍊', accentColor: '#ff9f43' },

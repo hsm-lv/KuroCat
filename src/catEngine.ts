@@ -8,7 +8,7 @@ import {
   resolveKeyByVk,
 } from './keyboardLayout';
 import { catAudio } from './audio';
-import { resolveCustomSkin, type CatSkinConfig, type ResolvedSkin } from './catSkins';
+import { DEFAULT_MASKED_BICOLOR_COLOR, resolveCustomSkin, type CatSkinConfig, type ResolvedSkin } from './catSkins';
 import { DaFeiYuRenderer, type DaFeiYuLayout } from './dafeiyuRenderer';
 
 export const LOGICAL_W = 420;
@@ -372,11 +372,15 @@ export class KuroCatEngine {
     return this.clampToKeyboardSurface(this.getKeyWorldCenter(spec));
   }
 
+  private get tailVisible(): boolean {
+    return this.peekAmount < 0.55;
+  }
+
   private startTailPat(now: number): void {
     this.catTail.tapAt = now;
     // The tip lands 75 ms into the windup. Schedule against the audio clock
     // even when the renderer is skipping frames in power-saving mode.
-    if (!this.privacyMode && (this.rafId !== null || this.idleFrameTimer !== null)) {
+    if (this.tailVisible && !this.privacyMode && (this.rafId !== null || this.idleFrameTimer !== null)) {
       catAudio.playImpact('keycap', 0.075);
     }
   }
@@ -780,7 +784,7 @@ export class KuroCatEngine {
       this.curiousUntil = -10000;
       this.scruffDragVelX = Math.max(-2.8, Math.min(2.8, velX));
       if (!wasActive) {
-        catAudio.playPickupMeow();
+        void catAudio.playPickupMeow(this.customSkin?.id);
         this.scruffSpring.kick(2.6);
         this.scruffSwingSpring.kick((Math.random() < 0.5 ? -1 : 1) * 1.9);
       }
@@ -3162,7 +3166,7 @@ export class KuroCatEngine {
         const slamAt = beat + 0.72;
         if (!restingBeat && this.isCross && prevPhase < slamAt && this.thumpPhase >= slamAt) {
           this.onTailDeskSlam(now);
-          if (!this.privacyMode) catAudio.playImpact('desk');
+          if (this.tailVisible && !this.privacyMode) catAudio.playImpact('desk');
         }
       }
       this.thumpLift += (targetThumpLift - this.thumpLift) * (1 - Math.exp(-38 * dt));
@@ -3601,7 +3605,7 @@ export class KuroCatEngine {
     }
 
     // Layer 2: Plush cat tail (tucks away cleanly when peeking from edge!)
-    if (peekP < 0.55) {
+    if (this.tailVisible) {
       ctx.save();
       if (peekP > 0.02) ctx.globalAlpha = Math.max(0, 1 - peekP * 1.9);
       this.drawTail(ctx);
@@ -6254,7 +6258,7 @@ export class KuroCatEngine {
 
     if (s.pattern === 'masked-bicolor') {
       // Crown and eye patches form one cap. The viewer-left cheek hangs lower.
-      ctx.fillStyle = s.maskColor || '#202126';
+      ctx.fillStyle = s.maskColor || DEFAULT_MASKED_BICOLOR_COLOR;
       ctx.beginPath();
       ctx.moveTo(-110, -85);
       ctx.lineTo(110, -85);

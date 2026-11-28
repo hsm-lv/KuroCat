@@ -44,7 +44,7 @@ pub struct CatSkinConfig {
     #[serde(default)]
     pub leg_line_color: Option<String>,
 
-    // Pattern preset: "solid" | "bicolor" | "tuxedo" | "tabby" | "calico" | "siamese"
+    // Pattern preset: "solid" | "bicolor" | "masked-bicolor" | "tuxedo" | "tabby" | "calico" | "siamese"
     #[serde(default)]
     pub pattern: Option<String>,
     #[serde(default)]

@@ -11,6 +11,8 @@ export interface CatSpot {
   opacity?: number;
 }
 
+export const DEFAULT_MASKED_BICOLOR_COLOR = jiluoConfig.maskColor;
+
 export type CatPattern = 'solid' | 'masked-bicolor' | 'bicolor' | 'tuxedo' | 'tabby' | 'calico' | 'siamese';
 export type CatFaceShape = 'round' | 'square' | 'wide' | 'fox' | 'oval';
 export type CatEarShape = 'cat' | 'round' | 'tall' | 'small' | 'wide' | 'folded' | 'floppy';
