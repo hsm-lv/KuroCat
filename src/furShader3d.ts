@@ -868,6 +868,13 @@ export class FurShaderSystem {
           float shadeMul = mix(0.84, 1.08, smoothstep(0.12, 0.92, wrap));
           col *= mix(1.0, shadeMul * baseAO, uShade);
           col += vec3(0.036, 0.032, 0.028) * max(0.0, keyLit) * uShade * 0.45;
+          #if defined(ARM) || defined(PAW)
+            // Keep white-on-white limbs readable at desktop size with a soft turning shadow.
+            if (uMaskedBicolor) {
+              float limbShadow = 1.0 - smoothstep(-0.45, 0.82, keyLit);
+              col *= 1.0 - uShade * (0.05 + 0.42 * limbShadow);
+            }
+          #endif
           // Gentle warm-cool grazing edge softness
           col *= 1.0 - uShade * 0.14 * pow(1.0 - ndv, 2.2);
         }

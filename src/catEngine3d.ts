@@ -4137,6 +4137,8 @@ export class KuroCatEngine3D {
 
     // 9) Sleek Unified KuroCat Arms + Cozy Tucked Idle Belly Paws + Scruff / Edge-Peek Grip / Groom / Stretch / Knead!
     this.headMount.updateMatrixWorld(false);
+    // Wider bellies need clearance along the folded foreleg as well as at the paw.
+    const bellyClearance = Math.max(0, this.currentContour.bodyChubbiness - 1);
     const updatePaw = (paw: PawTrack3D, isLeft: boolean) => {
       const activeForMouse = isLeft && mousing && scruff < 0.12 && peek < 0.25;
       const activeForKey =
@@ -4170,7 +4172,11 @@ export class KuroCatEngine3D {
           : 0;
       paw.tuckWeight += (wantTuck - paw.tuckWeight) * approach(wantTuck ? 6.5 : 20, dt);
 
-      this.tmpPawLocal.set(paw.side * 0.24, 0.16 - this.sleepAmt * 0.06, 0.54);
+      this.tmpPawLocal.set(
+        paw.side * 0.24,
+        0.16 - this.sleepAmt * 0.06 + bellyClearance * 1.55,
+        0.54 + bellyClearance * 1.50,
+      );
       const tuckHome = this.attachLocal(this.tmpPawLocal, this.tmpV3);
 
       if (activeForScruff) {
@@ -4308,6 +4314,8 @@ export class KuroCatEngine3D {
         (mix(0.12, 0.02, tuck) * (1 - scruffBlend * 0.65) + 0.03 * scruffBlend) * peekCalm,
       );
       arm.c2.copy(arm.shoulder).lerp(arm.hand, 0.72).add(this.tmpArmOff);
+      arm.c1.z += bellyClearance * tuck * 1.35;
+      arm.c2.z += bellyClearance * tuck;
 
       if (peek > 0.004) {
         // Route the wrist horizontally straight from behind the monitor bezel into the paw so the bezel
@@ -4333,7 +4341,7 @@ export class KuroCatEngine3D {
         // Cute chubby plush kitten arms (keep wrist plump & flush across bezel in Edge-Peek!)
         (u) =>
           mix(0.118, mix(0.082, 0.094, peek), smoothstep(0.0, 0.88, u)) *
-          mix(1.0, 0.76, tuck * (1 - u * 0.4)) *
+          mix(1.0, 0.76 + bellyClearance, tuck * (1 - u * 0.4)) *
           mix(1.0, 0.88, scruffBlend * (1 - u * 0.35)) *
           mix(1.0, 0.96, peek),
       );
