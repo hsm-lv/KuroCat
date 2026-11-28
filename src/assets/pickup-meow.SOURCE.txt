@@ -1,0 +1,3 @@
+Jiluo's pickup sound is an excerpt (0.72–1.57 s) from the owner's recording.
+Mixed to mono, lightly denoised using room tone at 2.24–3.02 s, faded at the
+edges, and encoded as MP3. No gain or loudness normalization was applied.

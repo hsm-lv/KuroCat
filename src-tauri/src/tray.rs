@@ -249,6 +249,7 @@ fn build_tray_menu(
     let breed_orange = MenuItem::with_id(app, "breed_orange", t(lang, "breeds.orange-tabby"), true, None::<&str>)?;
     let breed_calico = MenuItem::with_id(app, "breed_calico", t(lang, "breeds.calico"), true, None::<&str>)?;
     let breed_tuxedo = MenuItem::with_id(app, "breed_tuxedo", t(lang, "breeds.tuxedo"), true, None::<&str>)?;
+    let breed_jiluo = MenuItem::with_id(app, "breed_jiluo", "吉罗", true, None::<&str>)?;
     let breed_siamese = MenuItem::with_id(app, "breed_siamese", t(lang, "breeds.siamese"), true, None::<&str>)?;
     let breed_dafeiyu = MenuItem::with_id(app, "breed_dafeiyu", t(lang, "breeds.dafeiyu"), true, None::<&str>)?;
     let breed_menu = Submenu::with_items(
@@ -261,6 +262,7 @@ fn build_tray_menu(
             &breed_orange,
             &breed_calico,
             &breed_tuxedo,
+            &breed_jiluo,
             &breed_siamese,
             &breed_dafeiyu,
         ],
@@ -936,6 +938,7 @@ pub fn setup_tray(app: &AppHandle, initial: &AppSettings) -> tauri::Result<()> {
                 "breed_ragdoll" => apply_breed_and_save(app, "ragdoll"),
                 "breed_orange" => apply_breed_and_save(app, "orange-tabby"),
                 "breed_calico" => apply_breed_and_save(app, "calico"),
+                "breed_jiluo" => apply_breed_and_save(app, "jiluo"),
                 "breed_tuxedo" => apply_breed_and_save(app, "tuxedo"),
                 "breed_siamese" => apply_breed_and_save(app, "siamese"),
                 "breed_dafeiyu" => apply_breed_and_save(app, "dafeiyu"),

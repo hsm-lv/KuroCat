@@ -8,7 +8,7 @@ import {
   resolveKeyByVk,
 } from './keyboardLayout';
 import { catAudio } from './audio';
-import { resolveCustomSkin, type CatSkinConfig, type ResolvedSkin } from './catSkins';
+import { DEFAULT_MASKED_BICOLOR_COLOR, resolveCustomSkin, type CatSkinConfig, type ResolvedSkin } from './catSkins';
 import { DaFeiYuRenderer, type DaFeiYuLayout } from './dafeiyuRenderer';
 
 export const LOGICAL_W = 420;
@@ -372,6 +372,19 @@ export class KuroCatEngine {
     return this.clampToKeyboardSurface(this.getKeyWorldCenter(spec));
   }
 
+  private get tailVisible(): boolean {
+    return this.peekAmount < 0.55;
+  }
+
+  private startTailPat(now: number): void {
+    this.catTail.tapAt = now;
+    // The tip lands 75 ms into the windup. Schedule against the audio clock
+    // even when the renderer is skipping frames in power-saving mode.
+    if (this.tailVisible && !this.privacyMode && (this.rafId !== null || this.idleFrameTimer !== null)) {
+      catAudio.playImpact('keycap', 0.075);
+    }
+  }
+
   public previewTailTap(specId: string): void {
     const layout = getKeyboardLayout(this.keyboardLayout);
     const spec = layout.keys.find((k) => k.id === specId);
@@ -396,7 +409,7 @@ export class KuroCatEngine {
     this.catTail.active = true;
     this.catTail.targetX = targetPt.x;
     this.catTail.targetY = targetPt.y;
-    this.catTail.tapAt = now;
+    this.startTailPat(now);
     this.catTail.patAt = now;
     this.catTail.releaseAt = now + 220;
     this.catTail.impactSquash = 1.0;
@@ -563,7 +576,7 @@ export class KuroCatEngine {
         this.peekSpring.kick(1.4);
       } else {
         this.squashSpring.kick(2.6);
-        catAudio.playSoftLand();
+        catAudio.playImpact('landing');
       }
       this.wakeAction();
     } else if (hadPreview) {
@@ -771,6 +784,7 @@ export class KuroCatEngine {
       this.curiousUntil = -10000;
       this.scruffDragVelX = Math.max(-2.8, Math.min(2.8, velX));
       if (!wasActive) {
+        void catAudio.playPickupMeow(this.customSkin?.id);
         this.scruffSpring.kick(2.6);
         this.scruffSwingSpring.kick((Math.random() < 0.5 ? -1 : 1) * 1.9);
       }
@@ -797,7 +811,7 @@ export class KuroCatEngine {
     this.wakeAction(now);
     this.squashSpring.kick(4.6);
     this.deskHopSpring.kick(-16);
-    catAudio.playSoftLand();
+    catAudio.playImpact('landing');
     const basePt = this.spinePoint(1.0, 0);
     for (const s of [-1, 1] as const) {
       this.fxParticles.push({
@@ -2003,7 +2017,7 @@ export class KuroCatEngine {
       // gets the lift-and-slap windup, otherwise the tip would buzz at the keystroke rate.
       const sinceLastPat = now - this.catTail.patAt;
       this.catTail.patAt = now;
-      if (sinceLastPat >= TAIL_PAT_WINDUP_GAP_MS) this.catTail.tapAt = now;
+      if (sinceLastPat >= TAIL_PAT_WINDUP_GAP_MS) this.startTailPat(now);
       this.catTail.impactSquash = 1.0;
 
       // Subtle playful hip shift & rock as the tail pats the chosen key!
@@ -3152,6 +3166,7 @@ export class KuroCatEngine {
         const slamAt = beat + 0.72;
         if (!restingBeat && this.isCross && prevPhase < slamAt && this.thumpPhase >= slamAt) {
           this.onTailDeskSlam(now);
+          if (this.tailVisible && !this.privacyMode) catAudio.playImpact('desk');
         }
       }
       this.thumpLift += (targetThumpLift - this.thumpLift) * (1 - Math.exp(-38 * dt));
@@ -3590,7 +3605,7 @@ export class KuroCatEngine {
     }
 
     // Layer 2: Plush cat tail (tucks away cleanly when peeking from edge!)
-    if (peekP < 0.55) {
+    if (this.tailVisible) {
       ctx.save();
       if (peekP > 0.02) ctx.globalAlpha = Math.max(0, 1 - peekP * 1.9);
       this.drawTail(ctx);
@@ -6241,7 +6256,20 @@ export class KuroCatEngine {
     ctx.rotate(this.headTilt);
     const maskShift = this.faceTurnX * 0.72;
 
-    if (s.pattern === 'bicolor' && s.maskColor) {
+    if (s.pattern === 'masked-bicolor') {
+      // Crown and eye patches form one cap. The viewer-left cheek hangs lower.
+      ctx.fillStyle = s.maskColor || DEFAULT_MASKED_BICOLOR_COLOR;
+      ctx.beginPath();
+      ctx.moveTo(-110, -85);
+      ctx.lineTo(110, -85);
+      ctx.lineTo(110, 4);
+      ctx.bezierCurveTo(67, 10, 39, 22, maskShift + 12, 15);
+      ctx.bezierCurveTo(maskShift + 8, 4, maskShift + 10, -12, maskShift + 2, -22);
+      ctx.bezierCurveTo(maskShift + 1, -12, maskShift - 6, 1, maskShift - 10, 19);
+      ctx.bezierCurveTo(-39, 33, -61, 27, -110, 16);
+      ctx.closePath();
+      ctx.fill();
+    } else if (s.pattern === 'bicolor' && s.maskColor) {
       ctx.save();
       ctx.fillStyle = s.maskColor;
       ctx.shadowColor = s.maskColor;

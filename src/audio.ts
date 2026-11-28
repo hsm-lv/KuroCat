@@ -1,8 +1,14 @@
 import { TYPING_SOUND_WAV_B64, type TypingSoundSlot } from './typingSoundData';
+import pickupMeowUrl from './assets/pickup-meow.mp3';
 import { PURR_SOUND_MP3_B64 } from './purrSoundData';
 
 const KEY_DOWN_SLOTS: readonly TypingSoundSlot[] = ['k0', 'k1', 'k2', 'k3', 'k4', 'k5', 'k6', 'k7'];
 const KEY_UP_SLOTS: readonly TypingSoundSlot[] = ['up0', 'up1', 'up2', 'up3'];
+const IMPACT_SOUNDS = {
+  landing: { wave: 'sine', startHz: 165, endHz: 88, attack: 0.012, sweep: 0.095, decay: 0.11, gain: 0.08 },
+  keycap: { wave: 'triangle', startHz: 1250, endHz: 430, attack: 0.002, sweep: 0.018, decay: 0.037, gain: 0.062 },
+  desk: { wave: 'sine', startHz: 198, endHz: 74, attack: 0.004, sweep: 0.060, decay: 0.14, gain: 0.14 },
+} as const;
 const ALL_TYPING_SLOTS = Object.keys(TYPING_SOUND_WAV_B64) as TypingSoundSlot[];
 
 class CatAudio {
@@ -25,6 +31,10 @@ class CatAudio {
   private typingBuffers: Map<TypingSoundSlot, AudioBuffer> | null = null;
   private typingDecodePromise: Promise<void> | null = null;
   private typingDecodeFailedCtx: AudioContext | null = null;
+  private pickupBuffer: Promise<AudioBuffer> | null = null;
+  private pickupSource: AudioBufferSourceNode | null = null;
+  private pickupRequest = 0;
+  private impactOutput: GainNode | null = null;
   private keyDownIndex = 0;
   private keyUpIndex = 0;
   private spaceIndex = 0;
@@ -32,6 +42,8 @@ class CatAudio {
   public setEnabled(enabled: boolean): void {
     this.enabled = enabled;
     if (!enabled) {
+      this.disconnectImpacts();
+      this.stopPickupMeow();
       this.setPurrIntensity(0);
     }
   }
@@ -121,6 +133,8 @@ class CatAudio {
   private teardownGraph(): void {
     const ctx = this.ctx;
     this.stopPurrSource();
+    this.disconnectImpacts();
+    this.stopPickupMeow();
     if (this.purrFilter) {
       try {
         this.purrFilter.disconnect();
@@ -773,27 +787,73 @@ class CatAudio {
     }
   }
 
-  /**
-   * Soft mochi "boing" thump on scruff landing!
-   */
-  public playSoftLand(): void {
+  private stopPickupMeow(): void {
+    this.pickupRequest++;
+    this.pickupSource?.stop();
+    this.pickupSource = null;
+  }
+
+  public async playPickupMeow(skinId: string | undefined): Promise<void> {
+    if (!this.enabled || skinId !== 'jiluo') return;
+    const ctx = this.ensureAudioContext();
+    if (!ctx) return;
+    this.stopPickupMeow();
+    const request = this.pickupRequest;
+    try {
+      this.pickupBuffer ??= fetch(pickupMeowUrl)
+        .then(response => {
+          if (!response.ok) throw new Error('Pickup sound unavailable');
+          return response.arrayBuffer();
+        })
+        .then(bytes => CatAudio.decodeAudioBuffer(ctx, bytes))
+        .catch(error => {
+          this.pickupBuffer = null;
+          throw error;
+        });
+      const buffer = await this.pickupBuffer;
+      if (request !== this.pickupRequest || ctx !== this.ctx) return;
+      const source = ctx.createBufferSource();
+      source.buffer = buffer;
+      source.connect(ctx.destination);
+      source.onended = () => {
+        source.disconnect();
+        if (this.pickupSource === source) this.pickupSource = null;
+      };
+      source.start();
+      this.pickupSource = source;
+    } catch {
+      // A missing audio device or asset must never interrupt dragging.
+    }
+  }
+
+  private disconnectImpacts(): void {
+    this.impactOutput?.disconnect();
+    this.impactOutput = null;
+  }
+
+  public playImpact(surface: keyof typeof IMPACT_SOUNDS, delay = 0): void {
     const ctx = this.getReadyContext();
     if (!ctx) return;
 
+    const sound = IMPACT_SOUNDS[surface];
     try {
-      const t0 = ctx.currentTime + 0.005;
+      const t0 = ctx.currentTime + 0.005 + delay;
       const osc = ctx.createOscillator();
       const g = ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(165, t0);
-      osc.frequency.exponentialRampToValueAtTime(88, t0 + 0.095);
+      osc.type = sound.wave;
+      osc.frequency.setValueAtTime(sound.startHz, t0);
+      osc.frequency.exponentialRampToValueAtTime(sound.endHz, t0 + sound.sweep);
       g.gain.setValueAtTime(0.0001, t0);
-      g.gain.linearRampToValueAtTime(0.08, t0 + 0.012);
-      g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.11);
+      g.gain.linearRampToValueAtTime(sound.gain, t0 + sound.attack);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + sound.decay);
       osc.connect(g);
-      g.connect(ctx.destination);
+      if (!this.impactOutput) {
+        this.impactOutput = ctx.createGain();
+        this.impactOutput.connect(ctx.destination);
+      }
+      g.connect(this.impactOutput);
       osc.start(t0);
-      osc.stop(t0 + 0.125);
+      osc.stop(t0 + sound.decay + 0.015);
       osc.onended = () => {
         try {
           osc.disconnect();

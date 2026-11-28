@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { CatSkinConfig, CatSpot } from './catSkins';
+import { DEFAULT_MASKED_BICOLOR_COLOR, type CatSkinConfig, type CatSpot } from './catSkins';
 
 const MAX_CUSTOM_SPOTS = 16;
 
@@ -57,6 +57,7 @@ export interface FurPalette3D {
   bib: number;
   calico: number;
   tuxedo: number;
+  maskedBicolor?: boolean;
   points: number;
   innerAmt: number;
   shade: number;
@@ -360,7 +361,7 @@ export function resolveFurPalette3D(skin: CatSkinConfig, style: RenderStyle3D): 
         fur: furHex,
         light: parseRgbOrHexColor(skin.bellyBibColor, '#faf8f2').hex,
         dark: parseRgbOrHexColor(skin.stripeColor || skin.furSecondaryColor || furHex, '#664422').hex,
-        patchA: parseRgbOrHexColor(skin.maskColor, '#ea9445').hex,
+        patchA: parseRgbOrHexColor(skin.maskColor, pat === 'masked-bicolor' ? DEFAULT_MASKED_BICOLOR_COLOR : '#ea9445').hex,
         patchB: parseRgbOrHexColor(skin.calicoPatchColor, '#2e2927').hex,
         point: parseRgbOrHexColor(skin.maskColor || skin.earOuterColor, '#5a4436').hex,
         earOuter:
@@ -390,6 +391,7 @@ export function resolveFurPalette3D(skin: CatSkinConfig, style: RenderStyle3D): 
         muzzle: pat === 'tabby' || pat === 'bicolor' || pat === 'tuxedo' ? 1 : 0,
         bib: skin.bellyBibColor || pat === 'bicolor' || pat === 'tuxedo' ? 1 : 0,
         calico: pat === 'calico' ? 1 : 0,
+        maskedBicolor: pat === 'masked-bicolor',
         tuxedo: pat === 'tuxedo' || pat === 'bicolor' ? 1 : 0,
         points: pat === 'siamese' || pat === 'bicolor' ? 1 : 0,
         innerAmt: skin.earInnerColor ? 0.9 : 0,
@@ -446,6 +448,7 @@ export class FurShaderSystem {
       uBib: { value: 0 },
       uCalico: { value: 0 },
       uTuxedo: { value: 0 },
+      uMaskedBicolor: { value: false },
       uPoints: { value: 0 },
       uInnerAmt: { value: 0.5 },
       uShade: { value: 1.0 },
@@ -576,6 +579,7 @@ export class FurShaderSystem {
     const fragmentShader = `
       uniform vec3 uFur, uLight, uDark, uPatchA, uPatchB, uPoint, uInner, uPawColor, uEarOuter, uEarTip, uArmColor, uTailBase, uTailTip;
       uniform float uStripes, uMuzzle, uBib, uCalico, uTuxedo, uPoints, uInnerAmt, uShade, uIsDarkFur, uEarOuterAmt, uEarTipAmt, uArmColorAmt, uTailBaseAmt, uTailTipAmt, uTailStripes;
+      uniform bool uMaskedBicolor;
       uniform int uSpotCount;
       uniform vec4 uSpotPos[${MAX_CUSTOM_SPOTS}];
       uniform vec4 uSpotCol[${MAX_CUSTOM_SPOTS}];
@@ -614,6 +618,18 @@ export class FurShaderSystem {
           vec3 hp = vec3(p.x / 0.62, (p.y - 1.56) / 0.44, p.z / 0.50);
           float headZone = smoothstep(1.22, 1.42, p.y);
           float torsoZone = 1.0 - smoothstep(1.18, 1.42, p.y);
+
+          if (uMaskedBicolor) {
+            // Map the cap in rest space so it follows every head movement.
+            float cheek = mix(-0.33, -0.14, smoothstep(-0.5, 0.5, hp.x))
+                        + 0.11 * hp.x * hp.x;
+            float cap = smoothstep(cheek - 0.016, cheek + 0.016, hp.y);
+            float bridgeX = 0.045 + 0.045 * hp.y;
+            float bridgeWidth = max(0.0, (0.66 - hp.y) * 0.25);
+            float blaze = (1.0 - smoothstep(bridgeWidth, bridgeWidth + 0.018, abs(hp.x - bridgeX)))
+                        * (1.0 - smoothstep(0.64, 0.68, hp.y)) * smoothstep(0.12, 0.38, hp.z);
+            col = mix(col, uPatchA, cap * (1.0 - blaze));
+          }
 
           // Uniform-coherent early skips: solid Black Cat skips 100% of procedural pattern ALU ops!
           float hasHeadMark = uPoints + uMuzzle + uTuxedo + uStripes;
@@ -743,7 +759,7 @@ export class FurShaderSystem {
           col = uPawColor;
         #else
           #ifdef EAR
-            col = mix(col, uEarOuter, uEarOuterAmt * smoothstep(0.0, 0.14, p.y));
+            col = mix(col, uEarOuter, uEarOuterAmt * (uMaskedBicolor ? 1.0 : smoothstep(0.0, 0.14, p.y)));
             col = mix(col, uEarTip, uEarTipAmt * smoothstep(0.16, 0.31, p.y));
           #endif
           #ifdef ARM
@@ -886,6 +902,7 @@ export class FurShaderSystem {
     this.uniforms.uBib.value = p.bib;
     this.uniforms.uCalico.value = p.calico;
     this.uniforms.uTuxedo.value = p.tuxedo;
+    this.uniforms.uMaskedBicolor.value = p.maskedBicolor ?? false;
     this.uniforms.uPoints.value = p.points;
     this.uniforms.uInnerAmt.value = p.innerAmt;
     this.uniforms.uShade.value = p.shade;
