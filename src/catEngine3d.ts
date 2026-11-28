@@ -2692,7 +2692,7 @@ export class KuroCatEngine3D {
         this.sPeek.kick(1.4);
       } else {
         this.sSquash.kick(0.95);
-        catAudio.playSoftLand();
+        catAudio.playImpact('landing');
       }
       this.wakeRendering();
     } else if (hadPreview) {
@@ -2768,7 +2768,7 @@ export class KuroCatEngine3D {
   private onScruffLand(): void {
     this.sSquash.kick(1.45);
     this.sDeskHop.kick(0.46);
-    catAudio.playSoftLand();
+    catAudio.playImpact('landing');
     for (const side of [-1, 1] as const) {
       this.spawnFx(
         'dust',
@@ -4077,6 +4077,7 @@ export class KuroCatEngine3D {
       const slamAt = beat + 0.72;
       if (!restBeat && this.isCross && prev < slamAt && this.thumpPhase >= slamAt) {
         this.spawnSlamFx();
+        if (!this.privacyMode) catAudio.playImpact('desk');
       }
     }
     this.thumpLift += (targetThumpLift - this.thumpLift) * approach(38, dt);
@@ -4135,7 +4136,12 @@ export class KuroCatEngine3D {
     }
 
     const tailActive = this.tailTap.down || t - this.tailTap.landAt < 0.28;
+    const previousReach = this.tailTap.reach;
     this.tailTap.reach += ((tailActive ? 1 : 0) - this.tailTap.reach) * approach(tailActive ? 24 : 9, dt);
+    // Sound the first contact only. A held key keeps the tail planted.
+    if (this.tailTap.keyId && !this.privacyMode && peek < 0.5 && previousReach < 0.8 && this.tailTap.reach >= 0.8) {
+      catAudio.playImpact('keycap');
+    }
     const tailHoverTarget = this.tailTap.down ? 0 : 0.095;
     this.tailTap.hover += (tailHoverTarget - this.tailTap.hover) * approach(34, dt);
 

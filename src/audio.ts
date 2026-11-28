@@ -3,6 +3,11 @@ import { PURR_SOUND_MP3_B64 } from './purrSoundData';
 
 const KEY_DOWN_SLOTS: readonly TypingSoundSlot[] = ['k0', 'k1', 'k2', 'k3', 'k4', 'k5', 'k6', 'k7'];
 const KEY_UP_SLOTS: readonly TypingSoundSlot[] = ['up0', 'up1', 'up2', 'up3'];
+const IMPACT_SOUNDS = {
+  landing: { wave: 'sine', startHz: 165, endHz: 88, attack: 0.012, sweep: 0.095, decay: 0.11, gain: 0.08 },
+  keycap: { wave: 'triangle', startHz: 1250, endHz: 430, attack: 0.002, sweep: 0.018, decay: 0.037, gain: 0.062 },
+  desk: { wave: 'sine', startHz: 198, endHz: 74, attack: 0.004, sweep: 0.060, decay: 0.14, gain: 0.14 },
+} as const;
 const ALL_TYPING_SLOTS = Object.keys(TYPING_SOUND_WAV_B64) as TypingSoundSlot[];
 
 class CatAudio {
@@ -773,27 +778,25 @@ class CatAudio {
     }
   }
 
-  /**
-   * Soft mochi "boing" thump on scruff landing!
-   */
-  public playSoftLand(): void {
+  public playImpact(surface: keyof typeof IMPACT_SOUNDS, delay = 0): void {
     const ctx = this.getReadyContext();
     if (!ctx) return;
 
+    const sound = IMPACT_SOUNDS[surface];
     try {
-      const t0 = ctx.currentTime + 0.005;
+      const t0 = ctx.currentTime + 0.005 + delay;
       const osc = ctx.createOscillator();
       const g = ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(165, t0);
-      osc.frequency.exponentialRampToValueAtTime(88, t0 + 0.095);
+      osc.type = sound.wave;
+      osc.frequency.setValueAtTime(sound.startHz, t0);
+      osc.frequency.exponentialRampToValueAtTime(sound.endHz, t0 + sound.sweep);
       g.gain.setValueAtTime(0.0001, t0);
-      g.gain.linearRampToValueAtTime(0.08, t0 + 0.012);
-      g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.11);
+      g.gain.linearRampToValueAtTime(sound.gain, t0 + sound.attack);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + sound.decay);
       osc.connect(g);
       g.connect(ctx.destination);
       osc.start(t0);
-      osc.stop(t0 + 0.125);
+      osc.stop(t0 + sound.decay + 0.015);
       osc.onended = () => {
         try {
           osc.disconnect();

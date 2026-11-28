@@ -372,6 +372,15 @@ export class KuroCatEngine {
     return this.clampToKeyboardSurface(this.getKeyWorldCenter(spec));
   }
 
+  private startTailPat(now: number): void {
+    this.catTail.tapAt = now;
+    // The tip lands 75 ms into the windup. Schedule against the audio clock
+    // even when the renderer is skipping frames in power-saving mode.
+    if (!this.privacyMode && (this.rafId !== null || this.idleFrameTimer !== null)) {
+      catAudio.playImpact('keycap', 0.075);
+    }
+  }
+
   public previewTailTap(specId: string): void {
     const layout = getKeyboardLayout(this.keyboardLayout);
     const spec = layout.keys.find((k) => k.id === specId);
@@ -396,7 +405,7 @@ export class KuroCatEngine {
     this.catTail.active = true;
     this.catTail.targetX = targetPt.x;
     this.catTail.targetY = targetPt.y;
-    this.catTail.tapAt = now;
+    this.startTailPat(now);
     this.catTail.patAt = now;
     this.catTail.releaseAt = now + 220;
     this.catTail.impactSquash = 1.0;
@@ -563,7 +572,7 @@ export class KuroCatEngine {
         this.peekSpring.kick(1.4);
       } else {
         this.squashSpring.kick(2.6);
-        catAudio.playSoftLand();
+        catAudio.playImpact('landing');
       }
       this.wakeAction();
     } else if (hadPreview) {
@@ -797,7 +806,7 @@ export class KuroCatEngine {
     this.wakeAction(now);
     this.squashSpring.kick(4.6);
     this.deskHopSpring.kick(-16);
-    catAudio.playSoftLand();
+    catAudio.playImpact('landing');
     const basePt = this.spinePoint(1.0, 0);
     for (const s of [-1, 1] as const) {
       this.fxParticles.push({
@@ -2003,7 +2012,7 @@ export class KuroCatEngine {
       // gets the lift-and-slap windup, otherwise the tip would buzz at the keystroke rate.
       const sinceLastPat = now - this.catTail.patAt;
       this.catTail.patAt = now;
-      if (sinceLastPat >= TAIL_PAT_WINDUP_GAP_MS) this.catTail.tapAt = now;
+      if (sinceLastPat >= TAIL_PAT_WINDUP_GAP_MS) this.startTailPat(now);
       this.catTail.impactSquash = 1.0;
 
       // Subtle playful hip shift & rock as the tail pats the chosen key!
@@ -3152,6 +3161,7 @@ export class KuroCatEngine {
         const slamAt = beat + 0.72;
         if (!restingBeat && this.isCross && prevPhase < slamAt && this.thumpPhase >= slamAt) {
           this.onTailDeskSlam(now);
+          if (!this.privacyMode) catAudio.playImpact('desk');
         }
       }
       this.thumpLift += (targetThumpLift - this.thumpLift) * (1 - Math.exp(-38 * dt));
