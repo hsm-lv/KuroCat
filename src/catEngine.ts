@@ -941,6 +941,7 @@ export class KuroCatEngine {
   }
 
   public setCatAppearance(breedId: string, skin?: CatSkinConfig | null): void {
+    if (this.customSkin?.id === 'jiluo' && skin?.id !== 'jiluo') catAudio.stopJiluoVoice();
     if (breedId !== 'dafeiyu' && this.catBreed === 'dafeiyu') {
       this.dafeiyu.releaseSprites();
     }

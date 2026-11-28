@@ -862,6 +862,9 @@ export class KuroCatEngine3D {
   private isIdlePacing = false;
   private lastFrameMs = 0;
   private nextActiveFrameMs = 0;
+  private directRafMs: number | null = null;
+  private refreshMs = 1000 / 60;
+  private lastRefreshSampleMs = 0;
   private gameActive = false;
   private lastCamKey = '';
   private elapsed = 0;
@@ -2233,6 +2236,7 @@ export class KuroCatEngine3D {
     if (this.disposed || this.rafId !== null || this.idleTimer !== null) return;
     this.lastFrameMs = performance.now();
     this.nextActiveFrameMs = 0;
+    this.directRafMs = null;
     this.isIdlePacing = false;
     this.rafId = requestAnimationFrame(this.renderFrame);
   }
@@ -2302,6 +2306,11 @@ export class KuroCatEngine3D {
   private readonly renderFrame = (nowMs: number): void => {
     if (this.disposed) return;
     const frameId = this.rafId;
+    if (this.directRafMs !== null && nowMs > this.directRafMs) {
+      this.refreshMs = Math.min(1000 / 60, nowMs - this.directRafMs);
+      this.lastRefreshSampleMs = nowMs;
+    }
+    this.directRafMs = nowMs;
     // rAF timestamps follow the current display even after the window changes monitors.
     if (nowMs + 0.5 < this.nextActiveFrameMs) {
       this.rafId = requestAnimationFrame(this.renderFrame);
@@ -2358,9 +2367,10 @@ export class KuroCatEngine3D {
       // Keep the phase on e.g. a 144 Hz display, but never catch up missed frames after a stall.
       const previous = this.nextActiveFrameMs;
       this.nextActiveFrameMs = (previous > 0 && nowMs - previous < interval ? previous : nowMs) + interval;
-      // Leave one 60 Hz refresh for rAF. Short waits go directly through rAF.
-      sleepMs = this.nextActiveFrameMs - performance.now() - 1000 / 60;
-      if (sleepMs < 4) {
+      // Sleep through surplus refreshes. Sample a direct pair periodically to follow display changes.
+      const remaining = this.nextActiveFrameMs - performance.now();
+      sleepMs = remaining - 0.65 * this.refreshMs;
+      if (remaining <= this.refreshMs + 1 || sleepMs < 4 || nowMs - this.lastRefreshSampleMs >= 1000) {
         this.rafId = requestAnimationFrame(this.renderFrame);
         return;
       }
@@ -2371,6 +2381,7 @@ export class KuroCatEngine3D {
     }
 
     this.rafId = null;
+    this.directRafMs = null;
     this.isIdlePacing = !busy;
     this.idleTimer = window.setTimeout(() => {
       this.idleTimer = null;
@@ -2380,6 +2391,7 @@ export class KuroCatEngine3D {
   };
 
   public setCatSkin(skin: CatSkinConfig): void {
+    if (this.currentSkin?.id === 'jiluo' && skin.id !== 'jiluo') catAudio.stopJiluoVoice();
     this.currentSkin = skin;
     this.applyContourGeometry(skin);
     const p = resolveFurPalette3D(skin, this.renderStyle);

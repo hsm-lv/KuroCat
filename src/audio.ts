@@ -47,7 +47,7 @@ class CatAudio {
     this.enabled = enabled;
     if (!enabled) {
       this.disconnectImpacts();
-      this.stopVoice();
+      this.stopJiluoVoice();
       this.setPurrIntensity(0);
     }
   }
@@ -138,7 +138,7 @@ class CatAudio {
     const ctx = this.ctx;
     this.stopPurrSource();
     this.disconnectImpacts();
-    this.stopVoice();
+    this.stopJiluoVoice();
     if (this.purrFilter) {
       try {
         this.purrFilter.disconnect();
@@ -791,7 +791,7 @@ class CatAudio {
     }
   }
 
-  private stopVoice(): void {
+  public stopJiluoVoice(): void {
     this.voiceRequest++;
     this.voiceSource?.stop();
     this.voiceSource = null;
@@ -801,7 +801,7 @@ class CatAudio {
     if (!this.enabled || skinId !== 'jiluo') return;
     const ctx = this.ensureAudioContext();
     if (!ctx) return;
-    this.stopVoice();
+    this.stopJiluoVoice();
     const request = this.voiceRequest;
     try {
       this.voiceBuffers[voice] ??= fetch(JILUO_VOICES[voice])
