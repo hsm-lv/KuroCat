@@ -1,4 +1,5 @@
 import { TYPING_SOUND_WAV_B64, type TypingSoundSlot } from './typingSoundData';
+import pickupMeowUrl from './assets/pickup-meow.mp3';
 import { PURR_SOUND_MP3_B64 } from './purrSoundData';
 
 const KEY_DOWN_SLOTS: readonly TypingSoundSlot[] = ['k0', 'k1', 'k2', 'k3', 'k4', 'k5', 'k6', 'k7'];
@@ -30,6 +31,9 @@ class CatAudio {
   private typingBuffers: Map<TypingSoundSlot, AudioBuffer> | null = null;
   private typingDecodePromise: Promise<void> | null = null;
   private typingDecodeFailedCtx: AudioContext | null = null;
+  private pickupBuffer: Promise<AudioBuffer> | null = null;
+  private pickupSource: AudioBufferSourceNode | null = null;
+  private pickupRequest = 0;
   private keyDownIndex = 0;
   private keyUpIndex = 0;
   private spaceIndex = 0;
@@ -37,6 +41,7 @@ class CatAudio {
   public setEnabled(enabled: boolean): void {
     this.enabled = enabled;
     if (!enabled) {
+      this.stopPickupMeow();
       this.setPurrIntensity(0);
     }
   }
@@ -126,6 +131,7 @@ class CatAudio {
   private teardownGraph(): void {
     const ctx = this.ctx;
     this.stopPurrSource();
+    this.stopPickupMeow();
     if (this.purrFilter) {
       try {
         this.purrFilter.disconnect();
@@ -775,6 +781,45 @@ class CatAudio {
       };
     } catch {
       // Never throw on blocked autoplay or missing audio hardware
+    }
+  }
+
+  private stopPickupMeow(): void {
+    this.pickupRequest++;
+    this.pickupSource?.stop();
+    this.pickupSource = null;
+  }
+
+  public async playPickupMeow(): Promise<void> {
+    if (!this.enabled) return;
+    const ctx = this.ensureAudioContext();
+    if (!ctx) return;
+    this.stopPickupMeow();
+    const request = this.pickupRequest;
+    try {
+      this.pickupBuffer ??= fetch(pickupMeowUrl)
+        .then(response => {
+          if (!response.ok) throw new Error('Pickup sound unavailable');
+          return response.arrayBuffer();
+        })
+        .then(bytes => ctx.decodeAudioData(bytes))
+        .catch(error => {
+          this.pickupBuffer = null;
+          throw error;
+        });
+      const buffer = await this.pickupBuffer;
+      if (request !== this.pickupRequest || ctx !== this.ctx) return;
+      const source = ctx.createBufferSource();
+      source.buffer = buffer;
+      source.connect(ctx.destination);
+      source.onended = () => {
+        source.disconnect();
+        if (this.pickupSource === source) this.pickupSource = null;
+      };
+      source.start();
+      this.pickupSource = source;
+    } catch {
+      // A missing audio device or asset must never interrupt dragging.
     }
   }
 

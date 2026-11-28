@@ -780,6 +780,7 @@ export class KuroCatEngine {
       this.curiousUntil = -10000;
       this.scruffDragVelX = Math.max(-2.8, Math.min(2.8, velX));
       if (!wasActive) {
+        catAudio.playPickupMeow();
         this.scruffSpring.kick(2.6);
         this.scruffSwingSpring.kick((Math.random() < 0.5 ? -1 : 1) * 1.9);
       }

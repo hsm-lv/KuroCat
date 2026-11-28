@@ -2743,6 +2743,7 @@ export class KuroCatEngine3D {
       this.curiousUntil = -100;
       this.scruffDragVelX = clamp(velX, -2.8, 2.8);
       if (!wasActive) {
+        catAudio.playPickupMeow();
         this.sScruff.kick(2.4);
         this.sScruffSwing.kick((Math.random() < 0.5 ? -1 : 1) * 1.9);
       }
