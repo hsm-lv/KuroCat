@@ -831,6 +831,10 @@ class CatAudio {
     this.impactOutput = null;
   }
 
+  public playTailImpact(surface: 'desk' | 'keycap', skinId: string | undefined, delay = 0): void {
+    if (skinId !== 'jiluo') this.playImpact(surface, delay);
+  }
+
   public playImpact(surface: keyof typeof IMPACT_SOUNDS, delay = 0): void {
     const ctx = this.getReadyContext();
     if (!ctx) return;

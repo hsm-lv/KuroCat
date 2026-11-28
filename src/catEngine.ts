@@ -8,6 +8,7 @@ import {
   resolveKeyByVk,
 } from './keyboardLayout';
 import { catAudio } from './audio';
+import { sampleDeskThump } from './tailRhythm';
 import { DEFAULT_MASKED_BICOLOR_COLOR, expressionPupilShape, resolveCustomSkin, type CatSkinConfig, type ResolvedSkin } from './catSkins';
 import { DaFeiYuRenderer, type DaFeiYuLayout } from './dafeiyuRenderer';
 
@@ -381,7 +382,7 @@ export class KuroCatEngine {
     // The tip lands 75 ms into the windup. Schedule against the audio clock
     // even when the renderer is skipping frames in power-saving mode.
     if (this.tailVisible && !this.privacyMode && (this.rafId !== null || this.idleFrameTimer !== null)) {
-      catAudio.playImpact('keycap', 0.075);
+      catAudio.playTailImpact('keycap', this.customSkin?.id, 0.075);
     }
   }
 
@@ -1142,7 +1143,7 @@ export class KuroCatEngine {
   private crossSince = -10000;
   private crossAmount = 0;
   private crossHuffDir: -1 | 1 = -1;
-  private thumpPhase = 0;
+  private thumpSeconds = 0;
   private thumpLift = 0;
   private thumpLash = 0;
   private lastSlamAt = -10000;
@@ -1622,7 +1623,7 @@ export class KuroCatEngine {
       this.isCross = true;
       this.crossSince = now;
       this.crossHuffDir = this.cursorRelX >= 0.5 ? -1 : 1;
-      this.thumpPhase = 0;
+      this.thumpSeconds = 0;
       this.curiousUntil = -10000;
       this.annoy = Math.max(this.annoy, 0.44);
       this.lastPokeAt = now - 1200;
@@ -1678,7 +1679,7 @@ export class KuroCatEngine {
     this.isCross = true;
     this.crossSince = now;
     this.crossHuffDir = this.cursorRelX >= 0.5 ? -1 : 1;
-    this.thumpPhase = 0;
+    this.thumpSeconds = 0;
   }
 
   /** Interactive demo trigger: immediately curls into sleepy loaf with floating Zzz! */
@@ -2781,7 +2782,7 @@ export class KuroCatEngine {
         this.isCross = true;
         this.crossSince = now;
         this.crossHuffDir = this.cursorRelX >= 0.5 ? -1 : 1;
-        this.thumpPhase = 0;
+        this.thumpSeconds = 0;
         this.curiousUntil = -10000;
         this.idleAct = null;
       } else if (this.isCross && this.annoy < 0.26 && now - this.crossSince > 3200) {
@@ -3150,24 +3151,14 @@ export class KuroCatEngine {
       let targetThumpLift = 0;
       let targetThumpLash = 0;
       if (this.crossAmount > 0.08 && this.catTail.reach < 0.25) {
-        const prevPhase = this.thumpPhase;
-        this.thumpPhase += dt * 2.55;
-        const beat = Math.floor(this.thumpPhase);
-        const u = this.thumpPhase - beat;
-        const restingBeat = beat % 4 === 3;
-        if (!restingBeat) {
-          targetThumpLift =
-            u < 0.58
-              ? smoothstep(0, 0.58, u)
-              : u < 0.72
-                ? 1 - ((u - 0.58) / 0.14) ** 2
-                : 0;
-        }
-        targetThumpLash = Math.sin(this.thumpPhase * Math.PI * 0.5);
-        const slamAt = beat + 0.72;
-        if (!restingBeat && this.isCross && prevPhase < slamAt && this.thumpPhase >= slamAt) {
+        const previous = this.thumpSeconds;
+        this.thumpSeconds += dt;
+        const beat = sampleDeskThump(previous, this.thumpSeconds, this.customSkin?.id === 'jiluo');
+        targetThumpLift = beat.lift;
+        targetThumpLash = beat.lash;
+        if (beat.hit > 0 && this.isCross) {
           this.onTailDeskSlam(now);
-          if (this.tailVisible && !this.privacyMode) catAudio.playImpact('desk');
+          if (this.tailVisible && !this.privacyMode) catAudio.playTailImpact('desk', this.customSkin?.id);
         }
       }
       this.thumpLift += (targetThumpLift - this.thumpLift) * (1 - Math.exp(-38 * dt));
