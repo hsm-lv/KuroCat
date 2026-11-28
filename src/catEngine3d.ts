@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import {
+  expressionPupilShape,
   resolveCatContour,
   type CatContourResolved,
   type CatEarShape,
@@ -28,6 +29,8 @@ import {
 } from './keyboard3d';
 
 export type CollarColorId = 'none' | 'red' | 'blue' | 'pink' | 'green';
+
+const pupilShapeCodes = { oval: 0, round: 1, slit: 2, dot: 3, star: 4 } as const;
 
 const COLLAR_COLORS: Record<Exclude<CollarColorId, 'none'>, string> = {
   red: '#d9483b',
@@ -858,9 +861,10 @@ export class KuroCatEngine3D {
   private idleTimer: number | null = null;
   private isIdlePacing = false;
   private lastFrameMs = 0;
-  private directRafPrevMs = 0;
-  private vsyncMs = 16.67;
-  private vsyncSamples = 0;
+  private nextActiveFrameMs = 0;
+  private directRafMs: number | null = null;
+  private refreshMs = 1000 / 60;
+  private lastRefreshSampleMs = 0;
   private gameActive = false;
   private lastCamKey = '';
   private elapsed = 0;
@@ -2230,7 +2234,8 @@ export class KuroCatEngine3D {
   public start(): void {
     if (this.disposed || this.rafId !== null || this.idleTimer !== null) return;
     this.lastFrameMs = performance.now();
-    this.directRafPrevMs = 0;
+    this.nextActiveFrameMs = 0;
+    this.directRafMs = null;
     this.isIdlePacing = false;
     this.rafId = requestAnimationFrame(this.renderFrame);
   }
@@ -2300,17 +2305,17 @@ export class KuroCatEngine3D {
   private readonly renderFrame = (nowMs: number): void => {
     if (this.disposed) return;
     const frameId = this.rafId;
-    const workStart = performance.now();
-
-    // Auto-detect native display VSync period during the first few direct rAF frames
-    if (this.directRafPrevMs > 0 && this.vsyncSamples < 8) {
-      const gap = nowMs - this.directRafPrevMs;
-      if (gap >= 3.2 && gap <= 25) {
-        this.vsyncMs = this.vsyncSamples === 0 ? gap : Math.min(this.vsyncMs, gap);
-        this.vsyncSamples += 1;
-      }
+    if (this.directRafMs !== null && nowMs > this.directRafMs) {
+      this.refreshMs = Math.min(1000 / 60, nowMs - this.directRafMs);
+      this.lastRefreshSampleMs = nowMs;
     }
-
+    this.directRafMs = nowMs;
+    // rAF timestamps follow the current display even after the window changes monitors.
+    if (nowMs + 0.5 < this.nextActiveFrameMs) {
+      this.rafId = requestAnimationFrame(this.renderFrame);
+      return;
+    }
+    const workStart = performance.now();
     const dt = Math.min(0.05, Math.max(0.001, (nowMs - this.lastFrameMs) / 1000));
     this.lastFrameMs = nowMs;
     this.update(dt);
@@ -2355,32 +2360,27 @@ export class KuroCatEngine3D {
       this.sleepTrimSent = false;
     }
 
-    // Smart adaptive frame pacing:
-    // - Calibrate VSync over first 8 active frames
-    // - User Eco 30 FPS or Game Eco Mode: cap cleanly at 30 FPS (cuts GPU/CPU by 2x-8x!)
-    // - On 60Hz monitors in normal mode: native direct rAF (0 timer jitter)
-    // - On 120-240Hz monitors in normal mode: cap cleanly at 60 FPS (cuts 240Hz GPU/CPU by 4x!)
-    // - Idle awake: ~18 FPS (55ms); Deep sleep: ~12 FPS (85ms)
-    const eco30 = this.gameActive || this.fpsCap === 30;
-    if (busy && (this.vsyncSamples < 8 || (!eco30 && this.vsyncMs >= 13.5))) {
-      this.isIdlePacing = false;
-      this.directRafPrevMs = nowMs;
-      this.rafId = requestAnimationFrame(this.renderFrame);
-      return;
+    let sleepMs: number;
+    if (busy) {
+      const interval = 1000 / (this.gameActive || this.fpsCap === 30 ? 30 : 60);
+      // Keep the phase on e.g. a 144 Hz display, but never catch up missed frames after a stall.
+      const previous = this.nextActiveFrameMs;
+      this.nextActiveFrameMs = (previous > 0 && nowMs - previous < interval ? previous : nowMs) + interval;
+      // Sleep through surplus refreshes. Sample a direct pair periodically to follow display changes.
+      const remaining = this.nextActiveFrameMs - performance.now();
+      sleepMs = remaining - 0.65 * this.refreshMs;
+      if (remaining <= this.refreshMs + 1 || sleepMs < 4 || nowMs - this.lastRefreshSampleMs >= 1000) {
+        this.rafId = requestAnimationFrame(this.renderFrame);
+        return;
+      }
+    } else {
+      this.nextActiveFrameMs = 0;
+      const idleInterval = this.sleepAmt > 0.95 ? 85 : 55;
+      sleepMs = Math.max(4, idleInterval - (performance.now() - workStart) - 5);
     }
 
-    this.directRafPrevMs = 0;
-    const workMs = performance.now() - workStart;
-    const targetMs = busy
-      ? eco30
-        ? 33.33
-        : 16.67
-      : this.sleepAmt > 0.95
-        ? 85
-        : 55;
-    const sleepMs = Math.max(4, Math.round(targetMs - workMs - this.vsyncMs * 0.35));
-
     this.rafId = null;
+    this.directRafMs = null;
     this.isIdlePacing = !busy;
     this.idleTimer = window.setTimeout(() => {
       this.idleTimer = null;
@@ -2390,6 +2390,7 @@ export class KuroCatEngine3D {
   };
 
   public setCatSkin(skin: CatSkinConfig): void {
+    if (this.currentSkin?.id === 'jiluo' && skin.id !== 'jiluo') catAudio.stopPickupMeow();
     this.currentSkin = skin;
     this.applyContourGeometry(skin);
     const p = resolveFurPalette3D(skin, this.renderStyle);
@@ -2417,17 +2418,6 @@ export class KuroCatEngine3D {
     if (p.mouth) this.mouthMat.color.set(p.mouth);
     this.eyebrowMat.color.set(p.eyebrow || p.lid);
 
-    const pupilShapeCode =
-      this.currentContour.pupilShape === 'round'
-        ? 1
-        : this.currentContour.pupilShape === 'slit'
-          ? 2
-          : this.currentContour.pupilShape === 'dot'
-            ? 3
-            : this.currentContour.pupilShape === 'star'
-              ? 4
-              : 0;
-
     const lashCol = p.isDarkFur ? '#0b0c10' : p.lid;
     for (const e of this.eyes) {
       const topCol = e.s === 1 && p.rightEyeTop ? p.rightEyeTop : p.eyeTop;
@@ -2437,7 +2427,6 @@ export class KuroCatEngine3D {
       (e.mat.uniforms.uPupilCol.value as THREE.Color).set(p.pupil);
       (e.mat.uniforms.uLashCol.value as THREE.Color).set(lashCol);
       e.mat.uniforms.uRestSquint.value = this.currentContour.eyeSquint;
-      e.mat.uniforms.uPupilShape.value = pupilShapeCode;
       e.mat.uniforms.uIs3D.value = this.renderStyle === '3d' ? 1.0 : 0.0;
       e.mat.uniforms.uLimbalAmt.value = p.isDarkFur ? 0.22 : 0.56;
     }
@@ -3992,6 +3981,7 @@ export class KuroCatEngine3D {
     const sparkleBoost = Math.max(curious, scruff * 0.75, this.boopCrossEye * 0.65);
     const shineAmt = pal?.eyeCatchlight ? 1.0 + sparkleBoost * 0.20 : Math.min(1.16, sparkleBoost * 1.25);
 
+    const pShape = expressionPupilShape(this.currentSkin?.id, this.currentContour.pupilShape, scruff);
     for (const e of this.eyes) {
       e.blush.visible = showBlush;
       e.mesh.visible = showOpenEye;
@@ -4008,7 +3998,7 @@ export class KuroCatEngine3D {
 
         const boopShrink = 1 - this.boopCrossEye * 0.22;
         const pMul = this.currentContour.pupilScale * eScale;
-        const pShape = this.currentContour.pupilShape;
+        e.mat.uniforms.uPupilShape.value = pupilShapeCodes[pShape];
         let pRx: number;
         let pRy: number;
         if (pShape === 'round') {
@@ -4159,6 +4149,8 @@ export class KuroCatEngine3D {
 
     // 9) Sleek Unified KuroCat Arms + Cozy Tucked Idle Belly Paws + Scruff / Edge-Peek Grip / Groom / Stretch / Knead!
     this.headMount.updateMatrixWorld(false);
+    // Wider bellies need clearance along the folded foreleg as well as at the paw.
+    const bellyClearance = Math.max(0, this.currentContour.bodyChubbiness - 1);
     const updatePaw = (paw: PawTrack3D, isLeft: boolean) => {
       const activeForMouse = isLeft && mousing && scruff < 0.12 && peek < 0.25;
       const activeForKey =
@@ -4192,7 +4184,11 @@ export class KuroCatEngine3D {
           : 0;
       paw.tuckWeight += (wantTuck - paw.tuckWeight) * approach(wantTuck ? 6.5 : 20, dt);
 
-      this.tmpPawLocal.set(paw.side * 0.24, 0.16 - this.sleepAmt * 0.06, 0.54);
+      this.tmpPawLocal.set(
+        paw.side * 0.24,
+        0.16 - this.sleepAmt * 0.06 + bellyClearance * 1.55,
+        0.54 + bellyClearance * 1.50,
+      );
       const tuckHome = this.attachLocal(this.tmpPawLocal, this.tmpV3);
 
       if (activeForScruff) {
@@ -4330,6 +4326,8 @@ export class KuroCatEngine3D {
         (mix(0.12, 0.02, tuck) * (1 - scruffBlend * 0.65) + 0.03 * scruffBlend) * peekCalm,
       );
       arm.c2.copy(arm.shoulder).lerp(arm.hand, 0.72).add(this.tmpArmOff);
+      arm.c1.z += bellyClearance * tuck * 1.35;
+      arm.c2.z += bellyClearance * tuck;
 
       if (peek > 0.004) {
         // Route the wrist horizontally straight from behind the monitor bezel into the paw so the bezel
@@ -4355,7 +4353,7 @@ export class KuroCatEngine3D {
         // Cute chubby plush kitten arms (keep wrist plump & flush across bezel in Edge-Peek!)
         (u) =>
           mix(0.118, mix(0.082, 0.094, peek), smoothstep(0.0, 0.88, u)) *
-          mix(1.0, 0.76, tuck * (1 - u * 0.4)) *
+          mix(1.0, 0.76 + bellyClearance, tuck * (1 - u * 0.4)) *
           mix(1.0, 0.88, scruffBlend * (1 - u * 0.35)) *
           mix(1.0, 0.96, peek),
       );

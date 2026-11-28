@@ -8,7 +8,7 @@ import {
   resolveKeyByVk,
 } from './keyboardLayout';
 import { catAudio } from './audio';
-import { DEFAULT_MASKED_BICOLOR_COLOR, resolveCustomSkin, type CatSkinConfig, type ResolvedSkin } from './catSkins';
+import { DEFAULT_MASKED_BICOLOR_COLOR, expressionPupilShape, resolveCustomSkin, type CatSkinConfig, type ResolvedSkin } from './catSkins';
 import { DaFeiYuRenderer, type DaFeiYuLayout } from './dafeiyuRenderer';
 
 export const LOGICAL_W = 420;
@@ -941,6 +941,7 @@ export class KuroCatEngine {
   }
 
   public setCatAppearance(breedId: string, skin?: CatSkinConfig | null): void {
+    if (this.customSkin?.id === 'jiluo' && skin?.id !== 'jiluo') catAudio.stopPickupMeow();
     if (breedId !== 'dafeiyu' && this.catBreed === 'dafeiyu') {
       this.dafeiyu.releaseSprites();
     }
@@ -6819,7 +6820,7 @@ export class KuroCatEngine {
       if (openRy > 3.2) {
         const boopShrink = 1 - this.boopCrossEye * 0.22;
         const pMul = contour.pupilScale * eScale;
-        const pShape = contour.pupilShape;
+        const pShape = expressionPupilShape(s.id, contour.pupilShape, scruff);
         let pupilRx: number;
         let pupilRy: number;
         if (pShape === 'round') {

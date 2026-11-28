@@ -787,7 +787,7 @@ class CatAudio {
     }
   }
 
-  private stopPickupMeow(): void {
+  public stopPickupMeow(): void {
     this.pickupRequest++;
     this.pickupSource?.stop();
     this.pickupSource = null;
