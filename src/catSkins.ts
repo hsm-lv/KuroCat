@@ -364,6 +364,10 @@ export function resolveCustomSkin(raw: CatSkinConfig): ResolvedSkin {
 
 export const JILUO_SKIN = jiluoConfig as CatSkinConfig;
 
+export function expressionPupilShape(skinId: string | undefined, shape: CatPupilShape, scruff: number): CatPupilShape {
+  return skinId === JILUO_SKIN.id && scruff > 0.14 ? 'oval' : shape;
+}
+
 export const DEFAULT_BUILTIN_CATS: CatSkinConfig[] = [
   {
     id: 'black',

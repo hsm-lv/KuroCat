@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import {
+  expressionPupilShape,
   resolveCatContour,
   type CatContourResolved,
   type CatEarShape,
@@ -28,6 +29,8 @@ import {
 } from './keyboard3d';
 
 export type CollarColorId = 'none' | 'red' | 'blue' | 'pink' | 'green';
+
+const pupilShapeCodes = { oval: 0, round: 1, slit: 2, dot: 3, star: 4 } as const;
 
 const COLLAR_COLORS: Record<Exclude<CollarColorId, 'none'>, string> = {
   red: '#d9483b',
@@ -2403,17 +2406,6 @@ export class KuroCatEngine3D {
     if (p.mouth) this.mouthMat.color.set(p.mouth);
     this.eyebrowMat.color.set(p.eyebrow || p.lid);
 
-    const pupilShapeCode =
-      this.currentContour.pupilShape === 'round'
-        ? 1
-        : this.currentContour.pupilShape === 'slit'
-          ? 2
-          : this.currentContour.pupilShape === 'dot'
-            ? 3
-            : this.currentContour.pupilShape === 'star'
-              ? 4
-              : 0;
-
     const lashCol = p.isDarkFur ? '#0b0c10' : p.lid;
     for (const e of this.eyes) {
       const topCol = e.s === 1 && p.rightEyeTop ? p.rightEyeTop : p.eyeTop;
@@ -2423,7 +2415,6 @@ export class KuroCatEngine3D {
       (e.mat.uniforms.uPupilCol.value as THREE.Color).set(p.pupil);
       (e.mat.uniforms.uLashCol.value as THREE.Color).set(lashCol);
       e.mat.uniforms.uRestSquint.value = this.currentContour.eyeSquint;
-      e.mat.uniforms.uPupilShape.value = pupilShapeCode;
       e.mat.uniforms.uIs3D.value = this.renderStyle === '3d' ? 1.0 : 0.0;
       e.mat.uniforms.uLimbalAmt.value = p.isDarkFur ? 0.22 : 0.56;
     }
@@ -3978,6 +3969,7 @@ export class KuroCatEngine3D {
     const sparkleBoost = Math.max(curious, scruff * 0.75, this.boopCrossEye * 0.65);
     const shineAmt = pal?.eyeCatchlight ? 1.0 + sparkleBoost * 0.20 : Math.min(1.16, sparkleBoost * 1.25);
 
+    const pShape = expressionPupilShape(this.currentSkin?.id, this.currentContour.pupilShape, scruff);
     for (const e of this.eyes) {
       e.blush.visible = showBlush;
       e.mesh.visible = showOpenEye;
@@ -3994,7 +3986,7 @@ export class KuroCatEngine3D {
 
         const boopShrink = 1 - this.boopCrossEye * 0.22;
         const pMul = this.currentContour.pupilScale * eScale;
-        const pShape = this.currentContour.pupilShape;
+        e.mat.uniforms.uPupilShape.value = pupilShapeCodes[pShape];
         let pRx: number;
         let pRy: number;
         if (pShape === 'round') {
