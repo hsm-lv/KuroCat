@@ -4065,7 +4065,7 @@ export class KuroCatEngine3D {
       targetThumpLash = beat.lash;
       if (beat.hit > 0 && this.isCross) {
         this.spawnSlamFx();
-        if (showTail && !this.privacyMode) catAudio.playImpact('desk', 0, beat.hit);
+        if (showTail && !this.privacyMode) catAudio.playTailImpact('desk', this.currentSkin?.id);
       }
     }
     this.thumpLift += (targetThumpLift - this.thumpLift) * approach(38, dt);
@@ -4128,7 +4128,7 @@ export class KuroCatEngine3D {
     this.tailTap.reach += ((tailActive ? 1 : 0) - this.tailTap.reach) * approach(tailActive ? 24 : 9, dt);
     // Sound the first contact only. A held key keeps the tail planted.
     if (this.tailTap.keyId && !this.privacyMode && showTail && previousReach < 0.8 && this.tailTap.reach >= 0.8) {
-      catAudio.playImpact('keycap');
+      catAudio.playTailImpact('keycap', this.currentSkin?.id);
     }
     const tailHoverTarget = this.tailTap.down ? 0 : 0.095;
     this.tailTap.hover += (tailHoverTarget - this.tailTap.hover) * approach(34, dt);

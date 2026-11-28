@@ -382,7 +382,7 @@ export class KuroCatEngine {
     // The tip lands 75 ms into the windup. Schedule against the audio clock
     // even when the renderer is skipping frames in power-saving mode.
     if (this.tailVisible && !this.privacyMode && (this.rafId !== null || this.idleFrameTimer !== null)) {
-      catAudio.playImpact('keycap', 0.075);
+      catAudio.playTailImpact('keycap', this.customSkin?.id, 0.075);
     }
   }
 
@@ -3158,7 +3158,7 @@ export class KuroCatEngine {
         targetThumpLash = beat.lash;
         if (beat.hit > 0 && this.isCross) {
           this.onTailDeskSlam(now);
-          if (this.tailVisible && !this.privacyMode) catAudio.playImpact('desk', 0, beat.hit);
+          if (this.tailVisible && !this.privacyMode) catAudio.playTailImpact('desk', this.customSkin?.id);
         }
       }
       this.thumpLift += (targetThumpLift - this.thumpLift) * (1 - Math.exp(-38 * dt));

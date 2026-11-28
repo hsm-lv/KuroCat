@@ -831,7 +831,11 @@ class CatAudio {
     this.impactOutput = null;
   }
 
-  public playImpact(surface: keyof typeof IMPACT_SOUNDS, delay = 0, strength = 1): void {
+  public playTailImpact(surface: 'desk' | 'keycap', skinId: string | undefined, delay = 0): void {
+    if (skinId !== 'jiluo') this.playImpact(surface, delay);
+  }
+
+  public playImpact(surface: keyof typeof IMPACT_SOUNDS, delay = 0): void {
     const ctx = this.getReadyContext();
     if (!ctx) return;
 
@@ -844,7 +848,7 @@ class CatAudio {
       osc.frequency.setValueAtTime(sound.startHz, t0);
       osc.frequency.exponentialRampToValueAtTime(sound.endHz, t0 + sound.sweep);
       g.gain.setValueAtTime(0.0001, t0);
-      g.gain.linearRampToValueAtTime(sound.gain * strength, t0 + sound.attack);
+      g.gain.linearRampToValueAtTime(sound.gain, t0 + sound.attack);
       g.gain.exponentialRampToValueAtTime(0.0001, t0 + sound.decay);
       osc.connect(g);
       if (!this.impactOutput) {
