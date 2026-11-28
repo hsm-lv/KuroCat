@@ -1,10 +1,6 @@
 import { TYPING_SOUND_WAV_B64, type TypingSoundSlot } from './typingSoundData';
-import angryHuffUrl from './assets/jiluo-angry-huff.mp3';
 import pickupMeowUrl from './assets/pickup-meow.mp3';
 import { PURR_SOUND_MP3_B64 } from './purrSoundData';
-
-const JILUO_VOICES = { pickup: pickupMeowUrl, angry: angryHuffUrl };
-type JiluoVoice = keyof typeof JILUO_VOICES;
 
 const KEY_DOWN_SLOTS: readonly TypingSoundSlot[] = ['k0', 'k1', 'k2', 'k3', 'k4', 'k5', 'k6', 'k7'];
 const KEY_UP_SLOTS: readonly TypingSoundSlot[] = ['up0', 'up1', 'up2', 'up3'];
@@ -35,9 +31,9 @@ class CatAudio {
   private typingBuffers: Map<TypingSoundSlot, AudioBuffer> | null = null;
   private typingDecodePromise: Promise<void> | null = null;
   private typingDecodeFailedCtx: AudioContext | null = null;
-  private readonly voiceBuffers: Partial<Record<JiluoVoice, Promise<AudioBuffer>>> = {};
-  private voiceSource: AudioBufferSourceNode | null = null;
-  private voiceRequest = 0;
+  private pickupBuffer: Promise<AudioBuffer> | null = null;
+  private pickupSource: AudioBufferSourceNode | null = null;
+  private pickupRequest = 0;
   private impactOutput: GainNode | null = null;
   private keyDownIndex = 0;
   private keyUpIndex = 0;
@@ -47,7 +43,7 @@ class CatAudio {
     this.enabled = enabled;
     if (!enabled) {
       this.disconnectImpacts();
-      this.stopJiluoVoice();
+      this.stopPickupMeow();
       this.setPurrIntensity(0);
     }
   }
@@ -138,7 +134,7 @@ class CatAudio {
     const ctx = this.ctx;
     this.stopPurrSource();
     this.disconnectImpacts();
-    this.stopJiluoVoice();
+    this.stopPickupMeow();
     if (this.purrFilter) {
       try {
         this.purrFilter.disconnect();
@@ -791,42 +787,42 @@ class CatAudio {
     }
   }
 
-  public stopJiluoVoice(): void {
-    this.voiceRequest++;
-    this.voiceSource?.stop();
-    this.voiceSource = null;
+  public stopPickupMeow(): void {
+    this.pickupRequest++;
+    this.pickupSource?.stop();
+    this.pickupSource = null;
   }
 
-  public async playJiluoVoice(skinId: string | undefined, voice: JiluoVoice): Promise<void> {
+  public async playPickupMeow(skinId: string | undefined): Promise<void> {
     if (!this.enabled || skinId !== 'jiluo') return;
     const ctx = this.ensureAudioContext();
     if (!ctx) return;
-    this.stopJiluoVoice();
-    const request = this.voiceRequest;
+    this.stopPickupMeow();
+    const request = this.pickupRequest;
     try {
-      this.voiceBuffers[voice] ??= fetch(JILUO_VOICES[voice])
+      this.pickupBuffer ??= fetch(pickupMeowUrl)
         .then(response => {
-          if (!response.ok) throw new Error('Cat voice unavailable');
+          if (!response.ok) throw new Error('Pickup sound unavailable');
           return response.arrayBuffer();
         })
         .then(bytes => CatAudio.decodeAudioBuffer(ctx, bytes))
         .catch(error => {
-          delete this.voiceBuffers[voice];
+          this.pickupBuffer = null;
           throw error;
         });
-      const buffer = await this.voiceBuffers[voice];
-      if (request !== this.voiceRequest || ctx !== this.ctx) return;
+      const buffer = await this.pickupBuffer;
+      if (request !== this.pickupRequest || ctx !== this.ctx) return;
       const source = ctx.createBufferSource();
       source.buffer = buffer;
       source.connect(ctx.destination);
       source.onended = () => {
         source.disconnect();
-        if (this.voiceSource === source) this.voiceSource = null;
+        if (this.pickupSource === source) this.pickupSource = null;
       };
       source.start();
-      this.voiceSource = source;
+      this.pickupSource = source;
     } catch {
-      // A missing audio device or asset must never interrupt the animation.
+      // A missing audio device or asset must never interrupt dragging.
     }
   }
 

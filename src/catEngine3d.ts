@@ -902,7 +902,6 @@ export class KuroCatEngine3D {
   private annoy = 0;
   private lastPoke = -100;
   private isCross = false;
-  private wasCrossLastFrame = false;
   private crossSince = -100;
   private crossHuffDir: -1 | 1 = -1;
   private thumpPhase = 0;
@@ -2391,7 +2390,7 @@ export class KuroCatEngine3D {
   };
 
   public setCatSkin(skin: CatSkinConfig): void {
-    if (this.currentSkin?.id === 'jiluo' && skin.id !== 'jiluo') catAudio.stopJiluoVoice();
+    if (this.currentSkin?.id === 'jiluo' && skin.id !== 'jiluo') catAudio.stopPickupMeow();
     this.currentSkin = skin;
     this.applyContourGeometry(skin);
     const p = resolveFurPalette3D(skin, this.renderStyle);
@@ -2733,7 +2732,7 @@ export class KuroCatEngine3D {
       this.curiousUntil = -100;
       this.scruffDragVelX = clamp(velX, -2.8, 2.8);
       if (!wasActive) {
-        void catAudio.playJiluoVoice(this.currentSkin?.id, 'pickup');
+        void catAudio.playPickupMeow(this.currentSkin?.id);
         this.sScruff.kick(2.4);
         this.sScruffSwing.kick((Math.random() < 0.5 ? -1 : 1) * 1.9);
       }
@@ -3511,10 +3510,6 @@ export class KuroCatEngine3D {
       this.isCross = false;
       this.annoy = Math.max(0, this.annoy - 0.35 * dt);
     }
-    if (this.isCross && !this.wasCrossLastFrame) {
-      void catAudio.playJiluoVoice(this.currentSkin?.id, 'angry');
-    }
-    this.wasCrossLastFrame = this.isCross;
     const cross = clamp(this.sCross.step(this.isCross ? 1 : 0, dt), 0, 1);
 
     // Calm idle fidgets & feline life vignettes (doze, yawn, stretch, groom, knead!)
