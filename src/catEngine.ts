@@ -6241,7 +6241,20 @@ export class KuroCatEngine {
     ctx.rotate(this.headTilt);
     const maskShift = this.faceTurnX * 0.72;
 
-    if (s.pattern === 'bicolor' && s.maskColor) {
+    if (s.pattern === 'masked-bicolor') {
+      // Crown and eye patches form one cap. The viewer-left cheek hangs lower.
+      ctx.fillStyle = s.maskColor || '#202126';
+      ctx.beginPath();
+      ctx.moveTo(-110, -85);
+      ctx.lineTo(110, -85);
+      ctx.lineTo(110, 4);
+      ctx.bezierCurveTo(67, 10, 39, 22, maskShift + 12, 15);
+      ctx.bezierCurveTo(maskShift + 8, 4, maskShift + 10, -12, maskShift + 2, -22);
+      ctx.bezierCurveTo(maskShift + 1, -12, maskShift - 6, 1, maskShift - 10, 19);
+      ctx.bezierCurveTo(-39, 33, -61, 27, -110, 16);
+      ctx.closePath();
+      ctx.fill();
+    } else if (s.pattern === 'bicolor' && s.maskColor) {
       ctx.save();
       ctx.fillStyle = s.maskColor;
       ctx.shadowColor = s.maskColor;

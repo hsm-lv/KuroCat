@@ -1,3 +1,5 @@
+import jiluoConfig from './skins/jiluo.json';
+
 export interface CatSpot {
   part: 'head' | 'body' | 'leftArm' | 'rightArm';
   x: number;
@@ -9,7 +11,7 @@ export interface CatSpot {
   opacity?: number;
 }
 
-export type CatPattern = 'solid' | 'bicolor' | 'tuxedo' | 'tabby' | 'calico' | 'siamese';
+export type CatPattern = 'solid' | 'masked-bicolor' | 'bicolor' | 'tuxedo' | 'tabby' | 'calico' | 'siamese';
 export type CatFaceShape = 'round' | 'square' | 'wide' | 'fox' | 'oval';
 export type CatEarShape = 'cat' | 'round' | 'tall' | 'small' | 'wide' | 'folded' | 'floppy';
 export type CatPupilShape = 'oval' | 'round' | 'slit' | 'dot' | 'star';
@@ -358,6 +360,8 @@ export function resolveCustomSkin(raw: CatSkinConfig): ResolvedSkin {
   };
 }
 
+export const JILUO_SKIN = jiluoConfig as CatSkinConfig;
+
 export const DEFAULT_BUILTIN_CATS: CatSkinConfig[] = [
   {
     id: 'black',
@@ -389,4 +393,5 @@ export const DEFAULT_BUILTIN_CATS: CatSkinConfig[] = [
     accentColor: '#5cc8ff',
     accentSideColor: '#2563eb',
   },
+  JILUO_SKIN,
 ];

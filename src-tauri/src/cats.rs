@@ -458,6 +458,8 @@ pub fn builtin_cats() -> Vec<CatSkinConfig> {
             accent_side_color: Some("#3aa666".to_string()),
             ..Default::default()
         },
+        serde_json::from_str(include_str!("../../src/skins/jiluo.json"))
+            .expect("valid bundled Jiluo skin"),
         CatSkinConfig {
             id: "siamese".to_string(),
             name: "暹罗猫".to_string(),
@@ -756,11 +758,11 @@ pub fn sanitize_and_validate_cat(cat: &mut CatSkinConfig) -> Result<(), String> 
     if let Some(pat) = cat.pattern.as_deref() {
         let clean = pat.trim().to_ascii_lowercase();
         cat.pattern = match clean.as_str() {
-            "solid" | "bicolor" | "tuxedo" | "tabby" | "calico" | "siamese" => Some(clean),
+            "solid" | "bicolor" | "masked-bicolor" | "tuxedo" | "tabby" | "calico" | "siamese" => Some(clean),
             "" => None,
             _ => {
                 return Err(format!(
-                    "Invalid pattern '{}'. Expected one of: solid, bicolor, tuxedo, tabby, calico, siamese.",
+                    "Invalid pattern '{}'. Expected one of: solid, bicolor, masked-bicolor, tuxedo, tabby, calico, siamese.",
                     pat
                 ));
             }
@@ -943,6 +945,7 @@ pub fn cat_schema_guide() -> serde_json::Value {
         "patterns": {
             "solid": "Single coat color (e.g., British Shorthair blue, white Persian, golden chinchilla, black cat, capybara)",
             "bicolor": "Ragdoll / bicolor inverted-V face mask (uses maskColor, foreheadBridgeColor, flankColor)",
+            "masked-bicolor": "White coat with a colored crown, asymmetric eye mask and pointed white blaze (uses maskColor)",
             "tuxedo": "Dark hood & back with clean light chin/chest bib and mittens (uses furColor + bellyBibColor + pawColor)",
             "tabby": "Forehead M stripes, cheek stripes, back/flank stripes, and ringed tail (uses furColor + stripeColor + bellyBibColor + tailStripes: true)",
             "calico": "Creamy white base with asymmetric warm orange & dark espresso patches (uses furColor + maskColor + calicoPatchColor)",
@@ -1180,6 +1183,16 @@ pub fn cat_schema_guide() -> serde_json::Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn jiluo_can_be_customized_without_changing_the_tuxedo_preset() {
+        let cats = builtin_cats();
+        let mut jiluo = cats.iter().find(|cat| cat.id == "jiluo").unwrap().clone();
+        sanitize_and_validate_cat(&mut jiluo).unwrap();
+        assert_eq!(jiluo.pattern.as_deref(), Some("masked-bicolor"));
+        let tuxedo = cats.iter().find(|cat| cat.id == "tuxedo").unwrap();
+        assert_eq!(tuxedo.pattern.as_deref(), Some("tuxedo"));
+    }
 
     #[test]
     fn validates_colors_and_clamps_contour_fields() {
