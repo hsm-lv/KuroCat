@@ -10,6 +10,7 @@ import type { KeyboardLayoutId } from './keyboardLayout';
 import type { CatHitZone, KeyboardOrientation, PeekEdge, TailKeyMode } from './catEngine';
 import { DEFAULT_TAIL_KEY_IDS } from './catEngine';
 import { catAudio } from './audio';
+import { sampleDeskThump } from './tailRhythm';
 import {
   FurShaderSystem,
   resolveFurPalette3D,
@@ -904,7 +905,7 @@ export class KuroCatEngine3D {
   private isCross = false;
   private crossSince = -100;
   private crossHuffDir: -1 | 1 = -1;
-  private thumpPhase = 0;
+  private thumpSeconds = 0;
   private thumpLift = 0;
   private thumpLash = 0;
   private lastSlam = -100;
@@ -2586,7 +2587,7 @@ export class KuroCatEngine3D {
     this.isCross = true;
     this.crossSince = this.elapsed;
     this.crossHuffDir = this.cursorNdc.x >= 0 ? -1 : 1;
-    this.thumpPhase = 0;
+    this.thumpSeconds = 0;
   }
 
   public triggerSleepDemo(): void {
@@ -3220,7 +3221,7 @@ export class KuroCatEngine3D {
       this.isCross = true;
       this.crossSince = t;
       this.crossHuffDir = this.cursorNdc.x >= 0 ? -1 : 1;
-      this.thumpPhase = 0;
+      this.thumpSeconds = 0;
       this.curiousUntil = -100;
       this.idleAct = null;
       this.annoy = Math.max(this.annoy, 0.44);
@@ -3500,7 +3501,7 @@ export class KuroCatEngine3D {
         this.isCross = true;
         this.crossSince = t;
         this.crossHuffDir = this.cursorNdc.x >= 0 ? -1 : 1;
-        this.thumpPhase = 0;
+        this.thumpSeconds = 0;
         this.curiousUntil = -100;
         this.idleAct = null;
       } else if (this.isCross && this.annoy < 0.26 && t - this.crossSince > 3.2) {
@@ -4057,19 +4058,14 @@ export class KuroCatEngine3D {
     let targetThumpLift = 0;
     let targetThumpLash = 0;
     if (cross > 0.08 && this.tailTap.reach < 0.25) {
-      const prev = this.thumpPhase;
-      this.thumpPhase += dt * 2.55;
-      const beat = Math.floor(this.thumpPhase);
-      const u = this.thumpPhase - beat;
-      const restBeat = beat % 4 === 3;
-      if (!restBeat) {
-        targetThumpLift = u < 0.58 ? smoothstep(0, 0.58, u) : u < 0.72 ? 1 - ((u - 0.58) / 0.14) ** 2 : 0;
-      }
-      targetThumpLash = Math.sin(this.thumpPhase * Math.PI * 0.5);
-      const slamAt = beat + 0.72;
-      if (!restBeat && this.isCross && prev < slamAt && this.thumpPhase >= slamAt) {
+      const previous = this.thumpSeconds;
+      this.thumpSeconds += dt;
+      const beat = sampleDeskThump(previous, this.thumpSeconds, this.currentSkin?.id === 'jiluo');
+      targetThumpLift = beat.lift;
+      targetThumpLash = beat.lash;
+      if (beat.hit > 0 && this.isCross) {
         this.spawnSlamFx();
-        if (showTail && !this.privacyMode) catAudio.playImpact('desk');
+        if (showTail && !this.privacyMode) catAudio.playImpact('desk', 0, beat.hit);
       }
     }
     this.thumpLift += (targetThumpLift - this.thumpLift) * approach(38, dt);
