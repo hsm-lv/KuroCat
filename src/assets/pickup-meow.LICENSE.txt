@@ -1,4 +1,0 @@
-Pickup meow is an excerpt from cat_softmew.wav by Kerzoven, from Cat Purr & Meow.
-Source: https://opengameart.org/content/cat-purr-meow
-License: CC0 1.0 Universal (https://creativecommons.org/publicdomain/zero/1.0/)
-Edited for length and level, filtered, and encoded to MP3 for playback.
