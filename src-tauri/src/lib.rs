@@ -4211,6 +4211,77 @@ pub(crate) fn linux_is_remote_desktop_wm_class(wm_class: &str) -> bool {
         .any(|tok| RDP_CLASSES.iter().any(|&c| tok == c || tok.contains(c)))
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct HitTestGeometry {
+    scale: f64,
+    x: i32,
+    y: i32,
+    width: f64,
+    height: f64,
+}
+
+fn cached_hit_test_geometry(
+    cache: &mut Option<(Instant, HitTestGeometry)>,
+    now: Instant,
+    refresh: bool,
+    read: impl FnOnce() -> Option<HitTestGeometry>,
+) -> Option<HitTestGeometry> {
+    if let Some((at, geometry)) = *cache {
+        if !refresh && now.duration_since(at) < Duration::from_secs(1) {
+            return Some(geometry);
+        }
+    }
+    *cache = read().map(|geometry| (now, geometry));
+    cache.map(|(_, geometry)| geometry)
+}
+
+#[cfg(test)]
+#[test]
+fn hit_test_geometry_reuses_idle_reads_and_recovers_after_changes() {
+    let first = HitTestGeometry {
+        scale: 1.0,
+        x: 10,
+        y: 20,
+        width: 400.0,
+        height: 500.0,
+    };
+    let moved = HitTestGeometry {
+        scale: 2.0,
+        x: -200,
+        width: 800.0,
+        ..first
+    };
+    let mut cache = None;
+    let start = Instant::now();
+    for tick in 0..40 {
+        let now = start + Duration::from_millis(25 * tick);
+        assert_eq!(
+            cached_hit_test_geometry(&mut cache, now, false, || {
+                assert_eq!(tick, 0, "stationary window queried again");
+                Some(first)
+            }),
+            Some(first)
+        );
+    }
+    let now = start + Duration::from_secs(1);
+    assert_eq!(
+        cached_hit_test_geometry(&mut cache, now, false, || Some(moved)),
+        Some(moved)
+    );
+    assert_eq!(
+        cached_hit_test_geometry(&mut cache, now, true, || Some(first)),
+        Some(first)
+    );
+    assert_eq!(
+        cached_hit_test_geometry(&mut cache, now, true, || None),
+        None
+    );
+    assert_eq!(
+        cached_hit_test_geometry(&mut cache, now, false, || Some(moved)),
+        Some(moved)
+    );
+}
+
 fn start_hit_test_loop(
     app: AppHandle,
     settings: Arc<Mutex<AppSettings>>,
@@ -4221,7 +4292,23 @@ fn start_hit_test_loop(
 ) {
     let tail_picker_bounds = app.state::<AppState>().tail_picker_bounds.clone();
     let peek_edge_state = app.state::<AppState>().peek_edge.clone();
+    let geometry_dirty = Arc::new(AtomicBool::new(true));
+    if let Some(win) = app.get_webview_window("main") {
+        let dirty = geometry_dirty.clone();
+        win.on_window_event(move |event| {
+            if matches!(
+                event,
+                tauri::WindowEvent::Moved(_)
+                    | tauri::WindowEvent::Resized(_)
+                    | tauri::WindowEvent::ScaleFactorChanged { .. }
+            ) {
+                dirty.store(true, Ordering::Release);
+            }
+        });
+    }
     std::thread::spawn(move || {
+        let mut geometry_cache = None;
+        let mut last_emitted_geometry = None;
         let mut last_ignore: Option<bool> = None;
         let mut last_cursor: (i32, i32) = (i32::MIN, i32::MIN);
         let mut last_over_cat = false;
@@ -4265,6 +4352,7 @@ fn start_hit_test_loop(
             std::thread::sleep(Duration::from_millis(sleep_ms));
 
             if paused_guard.load(Ordering::Relaxed) {
+                geometry_cache = None;
                 #[cfg(windows)]
                 {
                     win_press_start = None;
@@ -4279,6 +4367,7 @@ fn start_hit_test_loop(
                 continue;
             }
             let Some(win) = app.get_webview_window("main") else {
+                geometry_cache = None;
                 #[cfg(windows)]
                 {
                     win_press_start = None;
@@ -4306,6 +4395,7 @@ fn start_hit_test_loop(
                     continue;
                 }
             } else if !win.is_visible().unwrap_or(false) {
+                geometry_cache = None;
                 #[cfg(windows)]
                 {
                     win_press_start = None;
@@ -4319,29 +4409,57 @@ fn start_hit_test_loop(
                 sleep_ms = 120;
                 continue;
             }
-            let sf = win.scale_factor().unwrap_or(1.0);
-            let Some((cx, cy)) = get_cursor_pos(sf) else {
+            #[cfg(windows)]
+            let is_drag =
+                dragging.load(Ordering::Acquire) || WIN_NATIVE_DRAG_ACTIVE.load(Ordering::Acquire);
+            #[cfg(target_os = "macos")]
+            let is_drag =
+                dragging.load(Ordering::Acquire) || MACOS_NATIVE_DRAG_ACTIVE.load(Ordering::Acquire);
+            #[cfg(all(not(windows), not(target_os = "macos")))]
+            let is_drag = dragging.load(Ordering::Relaxed);
+            // The Win7 layered overlay has its own geometry, independent of Tauri window events.
+            // Recheck periodically as a fallback for platforms that coalesce move/DPI events.
+            let refresh = geometry_dirty.swap(false, Ordering::AcqRel) || is_drag || is_win7_ulw;
+            let geometry =
+                cached_hit_test_geometry(&mut geometry_cache, Instant::now(), refresh, || {
+                    let (x, y, width, height) = if is_win7_ulw {
+                        #[cfg(windows)]
+                        {
+                            let (x, y, w, h) = win7_layered::get_rect()?;
+                            (x, y, f64::from(w.max(1)), f64::from(h.max(1)))
+                        }
+                        #[cfg(not(windows))]
+                        unreachable!()
+                    } else {
+                        let pos = win.outer_position().ok()?;
+                        let size = win.outer_size().ok()?;
+                        (
+                            pos.x,
+                            pos.y,
+                            f64::from(size.width.max(1)),
+                            f64::from(size.height.max(1)),
+                        )
+                    };
+                    Some(HitTestGeometry {
+                        scale: win.scale_factor().unwrap_or(1.0),
+                        x,
+                        y,
+                        width,
+                        height,
+                    })
+                });
+            let Some(HitTestGeometry {
+                scale: sf,
+                x: win_x,
+                y: win_y,
+                width: w,
+                height: h,
+            }) = geometry
+            else {
                 continue;
             };
-
-            let (win_x, win_y, w, h) = if is_win7_ulw {
-                #[cfg(windows)]
-                {
-                    let Some((ux, uy, uw, uh)) = win7_layered::get_rect() else {
-                        continue;
-                    };
-                    (ux, uy, uw.max(1) as f64, uh.max(1) as f64)
-                }
-                #[cfg(not(windows))]
-                unreachable!()
-            } else {
-                let Ok(pos) = win.outer_position() else {
-                    continue;
-                };
-                let Ok(size) = win.outer_size() else {
-                    continue;
-                };
-                (pos.x, pos.y, size.width.max(1) as f64, size.height.max(1) as f64)
+            let Some((cx, cy)) = get_cursor_pos(sf) else {
+                continue;
             };
             let rx = (cx - win_x) as f64 / w;
             let ry = (cy - win_y) as f64 / h;
@@ -4361,14 +4479,6 @@ fn start_hit_test_loop(
 
             let is_menu = menu_open.load(Ordering::Relaxed);
             let picker_bounds = *tail_picker_bounds.lock().unwrap();
-            #[cfg(windows)]
-            let is_drag =
-                dragging.load(Ordering::Acquire) || WIN_NATIVE_DRAG_ACTIVE.load(Ordering::Acquire);
-            #[cfg(target_os = "macos")]
-            let is_drag =
-                dragging.load(Ordering::Acquire) || MACOS_NATIVE_DRAG_ACTIVE.load(Ordering::Acquire);
-            #[cfg(all(not(windows), not(target_os = "macos")))]
-            let is_drag = dragging.load(Ordering::Relaxed);
             let is_banner = update_banner_open.load(Ordering::Relaxed);
 
             // Continuous ADR-0096-style Windows Z-order guard with #40 yield support:
@@ -4824,7 +4934,8 @@ fn start_hit_test_loop(
                 || inside_pet != last_inside_pet
                 || alt_override != last_alt_override
                 || effective_locked != last_effective_locked;
-            let cursor_moved = last_cursor.0 == i32::MIN
+            let cursor_moved = last_emitted_geometry != geometry
+                || last_cursor.0 == i32::MIN
                 || (cx - last_cursor.0).abs() > 1
                 || (cy - last_cursor.1).abs() > 1;
             let game_now = game_detect::is_game_active();
@@ -4837,6 +4948,7 @@ fn start_hit_test_loop(
             };
 
             if state_changed || (cursor_moved && last_cursor_emit.elapsed() >= min_emit_gap) {
+                last_emitted_geometry = geometry;
                 last_cursor = (cx, cy);
                 last_over_cat = over_cat;
                 last_inside_pet = inside_pet;
