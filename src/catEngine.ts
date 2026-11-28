@@ -784,7 +784,7 @@ export class KuroCatEngine {
       this.curiousUntil = -10000;
       this.scruffDragVelX = Math.max(-2.8, Math.min(2.8, velX));
       if (!wasActive) {
-        void catAudio.playPickupMeow(this.customSkin?.id);
+        void catAudio.playJiluoVoice(this.customSkin?.id, 'pickup');
         this.scruffSpring.kick(2.6);
         this.scruffSwingSpring.kick((Math.random() < 0.5 ? -1 : 1) * 1.9);
       }
@@ -1138,6 +1138,7 @@ export class KuroCatEngine {
   private annoy = 0;
   private lastPokeAt = -10000;
   private isCross = false;
+  private wasCrossLastFrame = false;
   private crossSince = -10000;
   private crossAmount = 0;
   private crossHuffDir: -1 | 1 = -1;
@@ -2791,6 +2792,10 @@ export class KuroCatEngine {
       this.annoy = Math.max(0, this.annoy - 0.35 * dt);
     }
     // Moving the mouse never cancels grumpy mode; only cooling down naturally (or demo button) clears it
+    if (this.isCross && !this.wasCrossLastFrame) {
+      void catAudio.playJiluoVoice(this.customSkin?.id, 'angry');
+    }
+    this.wasCrossLastFrame = this.isCross;
     const crossTarget = this.isCross ? 1 : 0;
     this.crossAmount = Math.max(0, Math.min(1, this.crossSpring.step(crossTarget, dt)));
 
